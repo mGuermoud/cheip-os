@@ -1,0 +1,40 @@
+name: Lumia 920 lk1st (experimental)
+
+# Compile only. The result has never been booted on a Lumia 920.
+# Nothing here touches a phone.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q gcc-arm-none-eabi device-tree-compiler
+
+      - name: Build lk1st for MSM8960
+        run: |
+          git clone https://github.com/Mainline4Lumia/lk2nd lk2nd
+          cd lk2nd
+          git checkout -q 8b46487c
+          git apply ../lk/cheip-sd.patch
+          # No MEMBASE/BASE_ADDR overrides: Cheip's values are for the Lumia 735.
+          # No LK2ND_DTB_HINT: there is no Lumia 920 device tree yet.
+          make TOOLCHAIN_PREFIX=arm-none-eabi- lk1st-msm8960 \
+            LK2ND_DISPLAY=cont-splash LK2ND_SIMPLEFB_DEFAULT="keep" \
+            LK2ND_RAMOOPS_DEFAULT="1" CHEIP_FASTBOOT_WINDOW=6000 -j"$(nproc)"
+          mkdir ../out
+          cp build-lk1st-msm8960/lk_s.elf ../out/lk1st-msm8960-UNTESTED.elf
+          cd ../out && sha256sum *.elf > SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lumia920-lk1st-UNTESTED
+          path: out/
